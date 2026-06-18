@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseSphere AI v0.4</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="sphere-page ai-mode v04">
+  <main class="ai-shell pro-shell">
+    <section class="stage-card pro-stage">
+      <div class="top-bar">
+        <div class="status-pill" id="status">جاهز</div>
+        <div class="mode-pill" id="modePill">فحص الاتصال...</div>
+      </div>
+      <div class="sphere-scene" id="scene" aria-label="PulseSphere AI 3D character">
+        <div class="pulse-grid"></div>
+        <div class="ai-sphere" id="aiSphere">
+          <div class="halo halo-a"></div>
+          <div class="halo halo-b"></div>
+          <div class="orbit orbit-one"></div>
+          <div class="orbit orbit-two"></div>
+          <div class="spark s1"></div><div class="spark s2"></div><div class="spark s3"></div>
+          <div class="eye left-eye"><span></span></div>
+          <div class="eye right-eye"><span></span></div>
+          <div class="brow left-brow"></div><div class="brow right-brow"></div>
+          <div class="mouth" id="mouth"></div>
+          <div class="arm left-arm"><i></i></div>
+          <div class="arm right-arm"><i></i></div>
+        </div>
+      </div>
+      <h1>PulseSphere AI</h1>
+      <p class="subtitle-text">كرة ذكية ترى، تسمع، تتكلم، وتتحرك. الإصدار v0.4 جاهز للتطوير والربط الحقيقي.</p>
+      <video id="camera" autoplay playsinline muted></video>
+    </section>
+
+    <section class="chat-card pro-chat">
+      <div class="messages" id="messages">
+        <div class="message bot">مرحبًا، أنا PulseSphere AI v0.4. إذا ظهر في الأعلى Gemini API جاهز، فأنا متصل الآن بـ Gemini ويمكنني الإجابة بذكاء حقيقي.</div>
+      </div>
+      <div class="chat-row ai-chat-row">
+        <input id="question" type="text" placeholder="اكتب رسالتك هنا..." autocomplete="off" />
+        <button id="send">إرسال</button>
+      </div>
+      <div class="control-row">
+        <button id="listenBtn">🎤 تحدث</button>
+        <button id="cameraBtn">📷 الكاميرا</button>
+        <button id="visionBtn">👁️ ماذا ترى؟</button>
+        <button id="speakBtn">🔊 نطق آخر رد</button>
+      </div>
+      <div class="settings-row">
+        <label>اللغة:
+          <select id="langSelect">
+            <option value="ar">العربية</option>
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button id="moodBtn">✨ تعبير</button>
+        <button id="clearBtn">🧹 مسح</button>
+      </div>
+      <p class="note" id="note">إذا ظهر Gemini API جاهز، فالاتصال بـ Gemini يعمل. بعد تحليل صورة يمكنك سؤالي عنها مباشرة.</p>
+      <a class="small-link" href="app.html">العودة إلى التطبيق</a>
+    </section>
+  </main>
+
+  <script>
+    const messages = document.getElementById('messages');
+    const input = document.getElementById('question');
+    const sendBtn = document.getElementById('send');
+    const listenBtn = document.getElementById('listenBtn');
+    const cameraBtn = document.getElementById('cameraBtn');
+    const speakBtn = document.getElementById('speakBtn');
+    const visionBtn = document.getElementById('visionBtn');
+    const moodBtn = document.getElementById('moodBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const langSelect = document.getElementById('langSelect');
+    const statusEl = document.getElementById('status');
+    const modePill = document.getElementById('modePill');
+    const sphere = document.getElementById('aiSphere');
+    const scene = document.getElementById('scene');
+    const camera = document.getElementById('camera');
+
+    let lastBotReply = 'مرحبًا، أنا PulseSphere AI.';
+    let cameraStream = null;
+    let currentMood = '';
+    let lastCameraImage = null; // آخر صورة رآها PulseSphere، تُستخدم مع الأسئلة التالية
+
+    function addMessage(text, who = 'bot') {
+      const div = document.createElement('div');
+      div.className = 'message ' + who;
+      div.textContent = text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function setMood(mood, label) {
+      currentMood = mood;
+      sphere.className = 'ai-sphere ' + mood;
+      statusEl.textContent = label;
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const lang = langSelect.value;
+      utter.lang = lang === 'fr' ? 'fr-FR' : lang === 'en' ? 'en-US' : 'ar-SA';
+      utter.rate = 0.95;
+      utter.onstart = () => setMood('speaking', 'يتكلم الآن');
+      utter.onend = () => setMood('', 'جاهز');
+      speechSynthesis.speak(utter);
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        const apiReady = data.mode === 'api-ready';
+        modePill.textContent = apiReady ? 'Gemini API جاهز' : 'Demo Mode';
+        modePill.className = 'mode-pill ' + (apiReady ? 'api' : 'demo');
+      } catch {
+        modePill.textContent = 'افتح عبر localhost';
+        modePill.className = 'mode-pill demo';
+      }
+    }
+
+    async function askBackend(message, image = null) {
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, image, lang: langSelect.value })
+        });
+        const data = await res.json();
+        if (!res.ok) return data.error || 'حدث خطأ في الخادم.';
+        return data.reply || 'لم يصل رد واضح.';
+      } catch (e) {
+        return 'الخادم غير متصل. شغّل npm run dev وافتح الصفحة من localhost.';
+      }
+    }
+
+    function captureCameraImage() {
+      if (!cameraStream || !camera.videoWidth) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(camera.videoWidth, 960);
+      canvas.height = Math.round(camera.videoHeight * (canvas.width / camera.videoWidth));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(camera, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.78);
+    }
+
+    async function sendMessage(forceVision = false) {
+      const typed = input.value.trim();
+      const question = typed || (forceVision ? 'ماذا ترى في صورة الكاميرا؟' : '');
+      if (!question) return;
+
+      addMessage(question, 'user');
+      input.value = '';
+      setMood('thinking', 'يفكر...');
+
+      let imageToSend = null;
+
+      if (forceVision) {
+        imageToSend = captureCameraImage();
+        if (!imageToSend) {
+          addMessage('شغّل الكاميرا أولًا ثم اضغط 👁️ ماذا ترى؟', 'bot');
+          setMood('', 'جاهز');
+          return;
+        }
+        lastCameraImage = imageToSend;
+      } else if (lastCameraImage) {
+        // أي سؤال لاحق بعد رؤية صورة يستخدم آخر صورة تلقائيًا
+        imageToSend = lastCameraImage;
+      }
+
+      const reply = await askBackend(question, imageToSend);
+      lastBotReply = reply;
+      addMessage(reply, 'bot');
+      speak(reply);
+    }
+
+    sendBtn.onclick = () => sendMessage(false);
+    input.onkeydown = e => { if (e.key === 'Enter') sendMessage(false); };
+    speakBtn.onclick = () => speak(lastBotReply);
+    visionBtn.onclick = () => sendMessage(true);
+
+    clearBtn.onclick = () => {
+      messages.innerHTML = '<div class="message bot">تم مسح المحادثة. كيف أساعدك؟</div>';
+      lastCameraImage = null;
+    };
+
+    moodBtn.onclick = () => {
+      const moods = ['happy', 'thinking', 'listening', 'watching', 'speaking'];
+      const mood = moods[Math.floor(Math.random() * moods.length)];
+      setMood(mood, 'تعبير: ' + mood);
+      setTimeout(() => setMood('', 'جاهز'), 1800);
+    };
+
+    cameraBtn.onclick = async () => {
+      try {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(track => track.stop());
+          cameraStream = null;
+          camera.style.display = 'none';
+          cameraBtn.textContent = '📷 الكاميرا';
+          setMood('', 'تم إيقاف الكاميرا');
+          return;
+        }
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        camera.srcObject = cameraStream;
+        camera.style.display = 'block';
+        cameraBtn.textContent = '⛔ إيقاف الكاميرا';
+        setMood('watching', 'أرى بالكاميرا');
+        addMessage('تم تشغيل الكاميرا. اضغط 👁️ ماذا ترى؟ لتحليل لقطة الكاميرا. بعد ذلك يمكنك سؤالي عنها بدون إعادة الضغط.', 'bot');
+      } catch (err) {
+        addMessage('لم أستطع تشغيل الكاميرا. اسمح للمتصفح باستخدام الكاميرا.', 'bot');
+      }
+    };
+
+    listenBtn.onclick = () => {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return addMessage('المتصفح لا يدعم التعرف على الصوت. جرّب Chrome.', 'bot');
+      const rec = new SpeechRecognition();
+      rec.lang = langSelect.value === 'fr' ? 'fr-FR' : langSelect.value === 'en' ? 'en-US' : 'ar-SA';
+      rec.interimResults = false;
+      rec.onstart = () => setMood('listening', 'أستمع الآن...');
+      rec.onresult = event => { input.value = event.results[0][0].transcript; sendMessage(false); };
+      rec.onerror = () => addMessage('لم أسمع جيدًا. حاول مرة أخرى.', 'bot');
+      rec.onend = () => { if (currentMood === 'listening') setMood('', 'جاهز'); };
+      rec.start();
+    };
+
+    scene.addEventListener('pointermove', (e) => {
+      const rect = scene.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width - 0.5) * 18;
+      const y = ((e.clientY - rect.top) / rect.height - 0.5) * 12;
+      sphere.style.setProperty('--look-x', x + 'px');
+      sphere.style.setProperty('--look-y', y + 'px');
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>

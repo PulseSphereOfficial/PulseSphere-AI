@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseSphere Login</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="login-page">
+  <div class="login-box">
+    <div class="logo">PulseSphere</div>
+    <div class="subtitle">Connect • Share • Inspire</div>
+    <input id="email" type="email" placeholder="Email" />
+    <input id="password" type="password" placeholder="Password" />
+    <button id="loginBtn">Login</button>
+    <div class="bottom">Don’t have an account? <a href="javascript:void(0)" id="createAccount">Create Account</a></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "PASTE_YOUR_API_KEY_HERE",
+      authDomain: "pulsesphere-5e804.firebaseapp.com",
+      projectId: "pulsesphere-5e804",
+      storageBucket: "pulsesphere-5e804.appspot.com",
+      messagingSenderId: "525827306876",
+      appId: "PASTE_YOUR_APP_ID_HERE"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+
+    function validateInputs() {
+      const email = emailInput.value.trim();
+      const password = passwordInput.value.trim();
+      if (!email || !email.includes("@") || !email.includes(".")) {
+        alert("Please enter a valid email address.");
+        return null;
+      }
+      if (!password || password.length < 6) {
+        alert("Password must be at least 6 characters.");
+        return null;
+      }
+      return { email, password };
+    }
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const data = validateInputs();
+      if (!data) return;
+      try {
+        await signInWithEmailAndPassword(auth, data.email, data.password);
+        window.location.href = "app.html";
+      } catch (error) {
+        alert("Login error: " + error.message);
+      }
+    });
+
+    document.getElementById("createAccount").addEventListener("click", async () => {
+      const data = validateInputs();
+      if (!data) return;
+      try {
+        await createUserWithEmailAndPassword(auth, data.email, data.password);
+        alert("Account created successfully!");
+        window.location.href = "app.html";
+      } catch (error) {
+        alert("Create account error: " + error.message);
+      }
+    });
+  </script>
+</body>
+</html>
